@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Тест: Наскільки ти знаєш свої пісні?</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #121212;
+            --card: #1e1e1e;
+            --accent: #ff5500;
+            --text: #ffffff;
+            --text-muted: #aaaaaa;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Poppins', sans-serif;
+            text-align: center;
+            padding: 20px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+            background: var(--card);
+            border-radius: 16px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        h1 {
+            font-size: 1.8rem;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #ff5500, #ff8c00);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        p { margin: 10px 0; color: var(--text-muted); }
+        input, select, button {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+        }
+        input, select {
+            background: #2a2a2a;
+            color: white;
+        }
+        button {
+            background: var(--accent);
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        button:hover { background: #e64a00; transform: translateY(-2px); }
+        #player {
+            width: 100%;
+            height: 300px;
+            border-radius: 12px;
+            margin: 20px 0;
+            overflow: hidden;
+            display: none;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        .quiz {
+            margin-top: 20px;
+            padding: 15px;
+            background: #2a2a2a;
+            border-radius: 12px;
+            display: none;
+        }
+        #result {
+            margin-top: 10px;
+            font-weight: 600;
+            padding: 10px;
+            border-radius: 8px;
+        }
+        .correct { background: #1a3d1a; color: #a8f5a8; }
+        .wrong { background: #3d1a1a; color: #f5a8a8; }
+        .loading {
+            color: var(--accent);
+            font-style: italic;
+        }
+        @media (max-width: 480px) {
+            .container { padding: 20px; }
+            h1 { font-size: 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Тест на знання пісень</h1>
+        <p>Встав посилання на плейлист SoundCloud</p>
+
+        <input type="url" id="playlistUrl" placeholder="https://soundcloud.com/.../sets/..." 
+               value="https://soundcloud.com/artur-movsesyan-733009288/sets/muzika">
+
+        <select id="duration">
+            <option value="2">2 секунди</option>
+            <option value="5" selected>5 секунд</option>
+            <option value="10">10 секунд</option>
+            <option value="15">15 секунд</option>
+        </select>
+
+        <button id="playBtn">Грати рандомний уривок</button>
+
+        <div id="loading" class="loading" style="display: none;">Завантажуємо треки...</div>
+
+        <iframe id="player" allow="autoplay"></iframe>
+
+        <div class="quiz" id="quiz">
+            <p><strong>Яка це пісня?</strong></p>
+            <input type="text" id="answer" placeholder="Введи назву..." autocomplete="off">
+            <button id="checkBtn">Перевірити</button>
+            <div id="result"></div>
+        </div>
+    </div>
+
+    <!-- SoundCloud Widget API -->
+    <script src="https://w.soundcloud.com/player/api.js"></script>
+    <script>
+        const playBtn = document.getElementById('playBtn');
+        const loading = document.getElementById('loading');
+        const player = document.getElementById('player');
+        const quiz = document.getElementById('quiz');
+        const answerInput = document.getElementById('answer');
+        const result = document.getElementById('result');
+        const checkBtn = document.getElementById('checkBtn');
+
+        let widget = null;
+        let correctTitle = '';
+        let duration = 5;
+
+        playBtn.onclick = async () => {
+            const url = document.getElementById('playlistUrl').value.trim();
+            duration = parseInt(document.getElementById('duration').value);
+
+            if (!url.includes('soundcloud.com')) {
+                alert('Будь ласка, введи коректне посилання SoundCloud!');
+                return;
+            }
+
+            // Скидаємо попереднє
+            player.style.display = 'none';
+            quiz.style.display = 'none';
+            result.innerHTML = '';
+            answerInput.value = '';
+            loading.style.display = 'block';
+            playBtn.disabled = true;
+            playBtn.textContent = 'Завантаження...';
+
+            // Створюємо плеєр
+            player.src = `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&auto_play=false&buying=false&liking=false&sharing=false&show_artwork=true&show_comments=false&show_playcount=false&show_user=false&hide_related=true&visual=true&color=%23ff5500`;
+            player.style.display = 'block';
+
+            player.onload = () => {
+                widget = SC.Widget(player);
+
+                widget.bind(SC.Widget.Events.READY, async () => {
+                    loading.style.display = 'none';
+                    playBtn.disabled = false;
+                    playBtn.textContent = 'Грати рандомний уривок';
+
+                    // Отримуємо треки
+                    widget.getSounds(sounds => {
+                        if (!sounds || sounds.length === 0) {
+                            alert('Плейлист порожній або недоступний.');
+                            return;
+                        }
+
+                        const randomIdx = Math.floor(Math.random() * sounds.length);
+                        const track = sounds[randomIdx];
+                        correctTitle = track.title.split(' - ').pop().trim(); // "Назва пісні"
+                        console.log('Правильна відповідь:', correctTitle);
+
+                        widget.skip(randomIdx);
+
+                        // Почекаємо, поки трек завантажиться і почне грати
+                        setTimeout(() => {
+                            widget.play();
+                            startSnippetTimer(duration);
+                        }, 500);
+                    });
+                });
+            };
+        };
+
+        function startSnippetTimer(seconds) {
+            setTimeout(() => {
+                if (widget) {
+                    widget.pause();
+                    quiz.style.display = 'block';
+                    answerInput.focus();
+                }
+            }, seconds * 1000);
+        }
+
+        checkBtn.onclick = () => {
+            const userAnswer = answerInput.value.trim().toLowerCase();
+            const cleanCorrect = correctTitle.toLowerCase().replace(/[^a-zа-яё0-9\s]/g, '');
+
+            if (userAnswer && cleanCorrect.includes(userAnswer.replace(/[^a-zа-яё0-9\s]/g, ''))) {
+                result.innerHTML = 'Правильно! Молодець!';
+                result.className = 'correct';
+            } else {
+                result.innerHTML = `Ні, це: <strong>"${correctTitle}"</strong>`;
+                result.className = 'wrong';
+            }
+        };
+
+        // Дозволяємо Enter для перевірки
+        answerInput.addEventListener('keypress', e => {
+            if (e.key === 'Enter') checkBtn.click();
+        });
+    </script>
+</body>
+</html>
